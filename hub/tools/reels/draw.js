@@ -129,7 +129,7 @@ function pillBlock(g, label, { size = 44, bg, fg }) {
   g.font = f.font;
   const w = g.measureText(label).width + f.size * 1.6, hgt = f.size * 1.75;
   return {
-    h: hgt,
+    h: hgt, w,
     draw(y) {
       roundRect(g, (W - w) / 2, y, w, hgt, hgt / 2); g.fillStyle = bg; g.fill();
       g.font = f.font; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = fg; g.fillText(label, W / 2, y + hgt / 2 + 3);
@@ -446,6 +446,54 @@ export const TEMPLATES = {
       }
     },
   },
+  pause: {
+    name: "Pause game", icon: "⏸️", fullBleed: true,
+    fields: [["kicker", "Text on top", "Pause when the 🥥 hits the line!"]],
+    photo: "Base image (fills the screen)", lengths: [5, 7, 10], seconds: 7,
+    // One emote falls straight down the whole length of the reel (starts and ends off screen, so it
+    // loops cleanly). The frame(s) where it crosses the line show the hidden image instead.
+    // Settings in d: emoji, flash (1-3 frames), target ("high" | "middle" | "low").
+    // Assets: a.photo = base, a.items "pause:hidden" = hidden image, "pause:emote" = uploaded emote.
+    draw(g, L, t, d, a, D = 7) {
+      const hidden = a?.items?.get("pause:hidden"), emoteImg = d.emoteUpload ? a?.items?.get("pause:emote") : null;
+      const p = pauseTiming(d, D), frame = Math.round(t * FPS);
+      // In the live preview (drawn at a smaller scale) the flash lasts a bit longer so you can see it.
+      const flashing = PX < 1 ? t >= p.tHit && t < p.tHit + Math.max(p.flash / FPS, 0.35)
+        : frame >= p.hitFrame && frame < p.hitFrame + p.flash;
+      if (flashing && hidden) { cover(g, hidden, 0, 0, W, H); return; }
+      if (a?.photo) cover(g, a.photo, 0, 0, W, H);
+      else {
+        const grd = g.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, B.navy); grd.addColorStop(1, B.ink);
+        g.fillStyle = grd; g.fillRect(0, 0, W, H);
+        textBlock(g, "Add a base image", { font: `700 {s}px ${BODY}`, size: 48, color: B.cream })?.draw(H * 0.82);
+      }
+      // Text on top, readable over any photo.
+      const top = textBlock(g, d.kicker, { font: `{s}px ${DISPLAY}`, size: 84, maxLines: 3, lineH: 1.05, upper: true, color: B.cream, stroke: B.ink, shadow: B.orange, maxW: W - 120 });
+      top?.draw(230);
+      // The line to pause on.
+      g.save();
+      g.lineCap = "round";
+      g.setLineDash([46, 30]);
+      g.lineWidth = 26; g.strokeStyle = B.ink; g.beginPath(); g.moveTo(60, p.y); g.lineTo(W - 60, p.y); g.stroke();
+      g.shadowColor = B.lime; g.shadowBlur = 30 * PX;
+      g.lineWidth = 14; g.strokeStyle = B.lime; g.beginPath(); g.moveTo(60, p.y); g.lineTo(W - 60, p.y); g.stroke();
+      g.restore();
+      const tag = pillBlock(g, "PAUSE HERE", { size: 34, bg: B.lime, fg: B.ink });
+      if (tag) { g.save(); g.translate(W - 60 - tag.w / 2 - W / 2, 0); tag.draw(p.y - tag.h - 26); g.restore(); }
+      // The falling emote.
+      const y = p.y0 + (p.y1 - p.y0) * (t / D), size = 230;
+      g.save(); g.translate(W / 2, y); g.rotate(Math.sin(t * 5) * 0.12);
+      if (emoteImg) {
+        const iw = emoteImg.naturalWidth || emoteImg.width, ih = emoteImg.naturalHeight || emoteImg.height, k = size / Math.max(iw, ih);
+        g.drawImage(emoteImg, (-iw * k) / 2, (-ih * k) / 2, iw * k, ih * k);
+      } else {
+        g.font = `${size}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+        g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText(d.emoji || "🥥", 0, 0);
+      }
+      g.restore();
+    },
+  },
   staff: {
     name: "Meet your kavatender", icon: "🧑‍🍳",
     fields: [["kicker", "Small line on top", "Meet your kavatender"], ["title", "Name", "Your Name"], ["desc", "Fun fact / favorite drink", "Ask me about my favorite drink!"]],
@@ -469,11 +517,22 @@ export const TEMPLATES = {
 };
 
 // One whole frame.
+// Pause game timing: where the line is, when the emote crosses it, and how many frames flash.
+export const FPS = 30;
+export const PAUSE_TARGETS = { high: 0.36, middle: 0.5, low: 0.66 };
+export function pauseTiming(d, D) {
+  const y = H * (PAUSE_TARGETS[d.target] || PAUSE_TARGETS.middle), y0 = -160, y1 = H + 160;
+  const tHit = ((y - y0) / (y1 - y0)) * D;
+  return { y, y0, y1, tHit, hitFrame: Math.round(tHit * FPS), flash: [1, 2, 3].includes(d.flash) ? d.flash : 2 };
+}
+
 export function drawFrame(g, t, reel, assets, scale = 1) {
   PX = scale;
   const tpl = TEMPLATES[reel.template] || TEMPLATES.drink;
   const L = LOOKS[reel.look] || LOOKS.cream;
   const D = reel.seconds || 10;
+  // Full-screen templates (the pause game) draw everything themselves: no logo, footer or end card.
+  if (tpl.fullBleed) { g.save(); tpl.draw(g, L, t, reel.data || {}, assets, D); g.restore(); return; }
   g.save();
   background(g, L, t);
   header(g, L, t, assets);

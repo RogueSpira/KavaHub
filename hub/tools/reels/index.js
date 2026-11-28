@@ -25,7 +25,8 @@ const loadImg = (src) => new Promise((res) => {
 //     (WebAssembly). Works in every modern browser; a bit slower.
 // Both draw each frame at full size off-screen, so the video never depends on playback speed.
 const FPS = 30;
-const frameCount = (seconds) => Math.round((seconds + 0.3) * FPS);
+// Normal reels hold the end card a moment; full-screen ones (pause game) loop, so exactly D seconds.
+const frameCount = (seconds, reel) => Math.round((seconds + (TEMPLATES[reel?.template]?.fullBleed ? 0 : 0.3)) * FPS);
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 async function h264Config() {
@@ -56,7 +57,7 @@ async function encodeWebCodecs(reel, assets, onProgress) {
     error: (e) => { failed = e; },
   });
   try { enc.configure(config); } catch (e) { return null; }
-  const D = reel.seconds, frames = frameCount(D), us = 1e6 / FPS;
+  const D = reel.seconds, frames = frameCount(D, reel), us = 1e6 / FPS;
   for (let i = 0; i < frames && !failed; i++) {
     drawFrame(g, Math.min(i / FPS, D), reel, assets);
     const frame = new VideoFrame(c, { timestamp: Math.round(i * us), duration: Math.round(us) });
@@ -93,7 +94,7 @@ async function encodeWasm(reel, assets, onProgress) {
   try {
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const g = c.getContext("2d", { willReadFrequently: true });
-    const D = reel.seconds, frames = frameCount(D);
+    const D = reel.seconds, frames = frameCount(D, reel);
     for (let i = 0; i < frames; i++) {
       drawFrame(g, Math.min(i / FPS, D), reel, assets);
       enc.addFrameRgba(g.getImageData(0, 0, W, H).data);
@@ -143,6 +144,7 @@ export function mount(el, ctx) {
     if (!lengths.includes(reel.seconds)) reel.seconds = tpl.seconds || 10;
     if (reel.template === "week" && tv) fillWeek();
     if (reel.template === "recap") { reel.data.photos = []; recap.list = null; if (tv) loadRecapMonth(); }
+    if (reel.template === "pause") Object.assign(reel.data, { emoji: "🥥", flash: 2, target: "middle", emoteUpload: !!assets.items.get("pause:emote") });
     loadRowImages();
     setPhoto(null);
   };
@@ -171,7 +173,7 @@ export function mount(el, ctx) {
       h("div", { class: "card form" },
         field("Template", h("div", { class: "rm-templates" }, Object.entries(TEMPLATES).map(([k, t]) => h("button", { type: "button", class: `rm-tpl${k === reel.template ? " on" : ""}`,
           onclick: () => { if (k === reel.template) return; reel.template = k; fillDefaults(); build(); restart(); } }, h("span", { class: "rm-tpl-icon" }, t.icon), t.name)))),
-        field("Background", h("div", { class: "rm-looks" }, Object.entries(LOOKS).map(([k, l]) => h("button", { type: "button", class: `rm-look${k === reel.look ? " on" : ""}`,
+        tpl.fullBleed ? null : field("Background", h("div", { class: "rm-looks" }, Object.entries(LOOKS).map(([k, l]) => h("button", { type: "button", class: `rm-look${k === reel.look ? " on" : ""}`,
           onclick: (e) => { reel.look = k; e.currentTarget.parentElement.querySelectorAll(".rm-look").forEach((b) => b.classList.toggle("on", b === e.currentTarget)); restart(); } },
           h("span", { class: "rm-swatch", style: { background: l.swatch } }), l.name)))),
         field("Length", seg((tpl.lengths || LENGTHS).map((s) => ({ value: s, label: `${s} sec` })), reel.seconds, (v) => { reel.seconds = v; restart(); }))),
@@ -180,7 +182,8 @@ export function mount(el, ctx) {
         tpl.fields.map(([k, label, ex]) => field(label, input(k, k === "desc" ? "textarea" : "text", ex))),
         tpl.photo ? field(tpl.photo, photoPicker()) : null,
         tpl.list ? listEditor(tpl.list) : null,
-        field("Last screen says", input("end", "text"), "Shows over the logo at the very end.")));
+        tpl.fullBleed ? null : field("Last screen says", input("end", "text"), "Shows over the logo at the very end.")),
+      reel.template === "pause" ? pauseCard() : null);
     paintPulls();
   }
   function input(k, kind, hint = "") {
@@ -242,6 +245,49 @@ export function mount(el, ctx) {
     if (photoUrl.startsWith("blob:") && photoSource === "upload") URL.revokeObjectURL(photoUrl);
     photoUrl = src || ""; photoSource = from; assets.photo = null;
     if (src) loadImg(src).then((img) => { if (photoUrl === src) assets.photo = shrink(img); });
+  }
+
+  /* ---------- pause game ---------- */
+  const EMOJIS = ["🥥", "🍹", "🧋", "⭐", "🔥", "❤️", "🎉", "🌴", "🍍", "👻", "🎃", "💀"];
+  const pauseUrls = { hidden: "", emote: "" };
+  // Hidden image and an uploaded emote, kept in assets.items so the preview and video can draw them.
+  function setPauseImage(kind, src) {
+    const key = `pause:${kind}`;
+    if (pauseUrls[kind].startsWith("blob:")) URL.revokeObjectURL(pauseUrls[kind]);
+    pauseUrls[kind] = src || ""; assets.items.delete(key);
+    if (src) { assets.items.set(key, null); loadImg(src).then((img) => { if (pauseUrls[kind] === src && img) assets.items.set(key, shrink(img, kind === "emote" ? 500 : 1500)); }); }
+  }
+  function imagePick(kind, emptyIcon, onChange) {
+    const wrap = h("div", { class: "tv-photo" });
+    const fileIn = h("input", { type: "file", accept: "image/*", hidden: true, onchange: (e) => {
+      const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+      setPauseImage(kind, URL.createObjectURL(f)); onChange?.(true); paint();
+    } });
+    const paint = () => add(clear(wrap),
+      pauseUrls[kind] ? h("img", { class: "tv-thumb", src: pauseUrls[kind], alt: "" }) : h("div", { class: "tv-thumb empty" }, emptyIcon),
+      h("div", { class: "tv-photo-btns" }, h("button", { class: "btn small", type: "button", onclick: () => fileIn.click() }, pauseUrls[kind] ? "Change" : "📷 Add image"),
+        pauseUrls[kind] ? h("button", { class: "btn small ghost", type: "button", onclick: () => { setPauseImage(kind, ""); onChange?.(false); paint(); } }, "Remove") : null), fileIn);
+    paint();
+    return wrap;
+  }
+  function pauseCard() {
+    const d = reel.data;
+    const emojiRow = h("div", { class: "rm-emojis" });
+    const paintEmojis = () => add(clear(emojiRow), EMOJIS.map((e) => h("button", { type: "button", class: `rm-emoji${!d.emoteUpload && d.emoji === e ? " on" : ""}`,
+      onclick: () => {
+        // Keep the "Pause when the … hits the line!" text in step with the emoji.
+        if (d.kicker?.includes(d.emoji)) d.kicker = d.kicker.replace(d.emoji, e);
+        d.emoji = e; d.emoteUpload = false; build(); restart();
+      } }, e)));
+    paintEmojis();
+    return h("div", { class: "card form" },
+      field("Hidden image (shows only for a split second)", imagePick("hidden", "🙈"), "What people see if they pause at the right moment."),
+      field("What falls", emojiRow),
+      field("…or your own picture", imagePick("emote", "🖼️", (on) => { d.emoteUpload = on; paintEmojis(); restart(); }), "A PNG with a see-through background works best (Manny, a drink, a logo)."),
+      field("Where the line is", seg([{ value: "high", label: "High" }, { value: "middle", label: "Middle" }, { value: "low", label: "Low" }], d.target || "middle", (v) => { d.target = v; restart(); })),
+      field("How long the hidden image flashes", seg([{ value: 1, label: "1 frame (hard)" }, { value: 2, label: "2 frames" }, { value: 3, label: "3 frames (easy)" }], d.flash || 2, (v) => { d.flash = v; restart(); }),
+        "The video runs at 30 frames a second. Instagram sometimes blurs a 1-frame flash; 2–3 is safer. The preview shows it a little longer so you can check it."),
+      h("p", { class: "muted small" }, "The length sets the speed: 5 sec falls fast, 10 sec falls slow. The reel loops straight back to the start."));
   }
 
   /* ---------- monthly recap: photos from the community Drive folder ---------- */
@@ -417,7 +463,8 @@ export function mount(el, ctx) {
     if (busy || document.hidden || now - last < 32 || now < quietUntil || !canvas.offsetParent) return;
     last = now;
     let t = (now - start) / 1000;
-    if (t > reel.seconds + 0.8) { start = now; t = 0; } // loop with a short pause on the end card
+    const hold = TEMPLATES[reel.template]?.fullBleed ? 0 : 0.8;
+    if (t > reel.seconds + hold) { start = now; t -= reel.seconds + hold; } // loop (short pause on the end card)
     g.setTransform(PREVIEW, 0, 0, PREVIEW, 0, 0);
     drawFrame(g, Math.min(t, reel.seconds), reel, assets, PREVIEW);
   }
@@ -425,6 +472,9 @@ export function mount(el, ctx) {
   /* ---------- export ---------- */
   async function makeVideo() {
     if (busy) return;
+    if (reel.template === "pause") {
+      if (!assets.photo || !assets.items.get("pause:hidden")) { ctx.toast(!assets.photo ? "Add a base image first." : "Add the hidden image first.", "err"); return; }
+    }
     if (reel.template === "recap") {
       const sel = reel.data.photos || [];
       if (!sel.length) { ctx.toast("Pick some photos first.", "err"); return; }

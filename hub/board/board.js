@@ -10,6 +10,11 @@ import {
   DEFAULT_SCREEN, SLIDES, withDefaults, crewFor, occurrences, isRecurring, repeatLabel, happyHourNow,
   fmtRange, boldParts, okImage, businessDate, keyOf, WEEKDAYS, isFeatured, themeFor, isLastOfMonth,
 } from "../js/tv-shared.js";
+import { applyHoliday } from "./holiday.js";
+// ?holiday (or ?holiday=heavy / ?holiday=nosnow) previews the holiday look on this screen only.
+const HOLIDAY_PREVIEW = new URLSearchParams(location.search).has("holiday")
+  ? { on: true, snow: { heavy: "heavy", nosnow: "off" }[new URLSearchParams(location.search).get("holiday")] || "light" } : null;
+const holidayCfg = () => HOLIDAY_PREVIEW || tv.config?.holiday;
 
 const params = new URLSearchParams(location.search);
 const SCREEN_ID = params.get("tv") || "";
@@ -424,6 +429,7 @@ function apply(data, fromCache = false) {
   if (!fromCache) try { localStorage.setItem(CACHE_KEY, JSON.stringify(tv)); } catch { /* storage full or blocked */ }
   const s = screen();
   document.body.dataset.theme = s.theme === "orange" ? "orange" : "green";
+  applyHoliday(holidayCfg(), keyOf(businessDate()));
   if (changed.has("ticker") || !tickerDone) paintTicker();
   if (changed.has("community")) { watchDrive(); warmCommunity(); }
   preload();
@@ -538,6 +544,7 @@ function tick() {
   const pill = $("hhpill");
   pill.hidden = !live;
   if (live) pill.textContent = `🍹 Happy Hour · ${live.minutesLeft} min left`;
+  if (tv) applyHoliday(holidayCfg(), keyOf(businessDate())); // switches off by itself on its end date
   // Fresh start once a day (5:10 AM) so the TVs pick up any new version of the board.
   if (now.getHours() === 5 && now.getMinutes() === 10 && performance.now() > 3600e3) location.reload();
 }

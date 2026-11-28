@@ -313,6 +313,42 @@ export const pushSubscribe = (subscription, device) => call("pushSubscribe", { s
 export const pushUnsubscribe = (endpoint) => call("pushUnsubscribe", { endpoint });
 export const pushTest = () => call("pushTest", {});
 
+/* ---------- Inventory (locations/{loc}/tools-data/inventory/...) ---------- */
+// items/{id}       { name, category, unit, minLevel, active }
+// counts/{id}      { at, by, uid, qty: { itemId: number } }       weekly counts
+// deliveries/{id}  { at, createdAt, by, uid, qty: {...}, note }   shipments received
+// settings/main    { warnDays, buyWeeks, countEvery }
+const INV = "tools-data/inventory";
+// One callback with everything, whenever any part changes.
+export function watchInventory(cb) {
+  const st = { items: null, counts: null, deliveries: null, settings: null };
+  const send = () => { if (st.items && st.counts && st.deliveries && st.settings) cb({ ...st }); };
+  const onErr = (e) => { console.warn("[hub] inventory", e); cb(null, e); };
+  const stops = [
+    F.onSnapshot(col(`${INV}/items`), (q) => { st.items = q.docs.map((d) => ({ id: d.id, ...d.data(EST) })).sort((a, b) => a.name.localeCompare(b.name)); send(); }, onErr),
+    F.onSnapshot(F.query(col(`${INV}/counts`), F.orderBy("at", "desc"), F.limit(400)),
+      (q) => { st.counts = q.docs.map((d) => { const x = d.data(EST); return { id: d.id, ...x, at: tsToDate(x.at) }; }); send(); }, onErr),
+    F.onSnapshot(F.query(col(`${INV}/deliveries`), F.orderBy("at", "desc"), F.limit(600)),
+      (q) => { st.deliveries = q.docs.map((d) => { const x = d.data(EST); return { id: d.id, ...x, at: tsToDate(x.at) }; }); send(); }, onErr),
+    F.onSnapshot(docRef(`${INV}/settings/main`), (d) => { st.settings = d.exists() ? d.data() : {}; send(); }, onErr),
+  ];
+  return () => stops.forEach((s) => s());
+}
+export async function saveInvItem(session, id, { name, category, unit, minLevel, active }) {
+  const data = { name, category, unit, minLevel: minLevel ?? null, active: active !== false, updatedAt: F.serverTimestamp(), updatedBy: session.me.name };
+  if (id) { await F.updateDoc(F.doc(col(`${INV}/items`), id), data); return id; }
+  return (await F.addDoc(col(`${INV}/items`), data)).id;
+}
+export const deleteInvItem = (id) => F.deleteDoc(F.doc(col(`${INV}/items`), id));
+export const saveInvCount = (session, qty) =>
+  F.addDoc(col(`${INV}/counts`), { at: F.serverTimestamp(), by: session.me.name, uid: session.uid, qty });
+// at: when it arrived (a Date), or null for "just now".
+export const saveInvDelivery = (session, { qty, note, at }) =>
+  F.addDoc(col(`${INV}/deliveries`), { at: at ? F.Timestamp.fromDate(at) : F.serverTimestamp(), createdAt: F.serverTimestamp(), by: session.me.name, uid: session.uid, qty, note: note || "" });
+export const deleteInvEntry = (kind, id) => F.deleteDoc(F.doc(col(`${INV}/${kind === "count" ? "counts" : "deliveries"}`), id));
+export const saveInvSettings = (session, s) =>
+  F.setDoc(docRef(`${INV}/settings/main`), { ...s, updatedAt: F.serverTimestamp(), updatedBy: session.me.name }, { merge: true });
+
 /* ---------- Menu Maker ---------- */
 const menuCol = () => col("tools-data/menus/items");
 export function watchMenus(cb) {

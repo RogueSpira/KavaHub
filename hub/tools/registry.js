@@ -9,11 +9,12 @@
 import tv from "./tv/manifest.js";
 import checklists from "./checklists/manifest.js";
 import quests from "./quests/manifest.js";
+import inventory from "./inventory/manifest.js";
 import menus from "./menus/manifest.js";
 import reels from "./reels/manifest.js";
 import suggestions from "./suggestions/manifest.js";
 import knowledge from "./knowledge/manifest.js";
 import admin from "./admin/manifest.js";
 
-// Shelved for now (folders kept): ./inventory, ./complaints
-export const TOOLS = [tv, checklists, quests, menus, reels, knowledge, suggestions, admin];
+// Shelved for now (folder kept): ./complaints
+export const TOOLS = [tv, checklists, quests, inventory, menus, reels, knowledge, suggestions, admin];

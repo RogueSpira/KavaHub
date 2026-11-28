@@ -239,6 +239,48 @@ service cloud.firestore {
           || (can(loc, 'quests', 1) && resource.data.uid == request.auth.uid && resource.data.status == 'pending');
       }
 
+      // Inventory: Use does the weekly count and logs deliveries; Manage edits items and settings
+      // and can delete a count or delivery entered by mistake. Counts and deliveries are never edited.
+      match /tools-data/inventory/items/{id} {
+        allow read: if can(loc, 'inventory', 1);
+        allow write: if can(loc, 'inventory', 2)
+          && request.resource.data.keys().hasOnly(['name', 'category', 'unit', 'minLevel', 'active', 'updatedAt', 'updatedBy'])
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+          && request.resource.data.category is string && request.resource.data.category.size() <= 30
+          && request.resource.data.unit is string && request.resource.data.unit.size() <= 20
+          && (request.resource.data.minLevel == null || (request.resource.data.minLevel is number && request.resource.data.minLevel >= 0 && request.resource.data.minLevel <= 100000))
+          && request.resource.data.active is bool
+          && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == me(loc).name;
+        allow delete: if can(loc, 'inventory', 2);
+      }
+      match /tools-data/inventory/counts/{id} {
+        allow read: if can(loc, 'inventory', 1);
+        allow create: if can(loc, 'inventory', 1)
+          && request.resource.data.keys().hasOnly(['at', 'by', 'uid', 'qty'])
+          && request.resource.data.at == request.time
+          && request.resource.data.by == me(loc).name && request.resource.data.uid == request.auth.uid
+          && request.resource.data.qty is map && request.resource.data.qty.size() > 0 && request.resource.data.qty.size() <= 400;
+        allow delete: if can(loc, 'inventory', 2);
+      }
+      match /tools-data/inventory/deliveries/{id} {
+        allow read: if can(loc, 'inventory', 1);
+        allow create: if can(loc, 'inventory', 1)
+          && request.resource.data.keys().hasOnly(['at', 'createdAt', 'by', 'uid', 'qty', 'note'])
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.at is timestamp && request.resource.data.at <= request.time + duration.value(1, 'h')
+          && request.resource.data.by == me(loc).name && request.resource.data.uid == request.auth.uid
+          && request.resource.data.qty is map && request.resource.data.qty.size() > 0 && request.resource.data.qty.size() <= 400
+          && request.resource.data.note is string && request.resource.data.note.size() <= 200;
+        allow delete: if can(loc, 'inventory', 2);
+      }
+      match /tools-data/inventory/settings/{id} {
+        allow read: if can(loc, 'inventory', 1);
+        allow write: if can(loc, 'inventory', 2) && id == 'main'
+          && request.resource.data.keys().hasOnly(['warnDays', 'buyWeeks', 'countEvery', 'updatedAt', 'updatedBy'])
+          && request.resource.data.get('warnDays', 10) is int && request.resource.data.get('buyWeeks', 2) is int && request.resource.data.get('countEvery', 7) is int
+          && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == me(loc).name;
+      }
+
       // Menu Maker: anyone with Use makes, edits and prints menus; they can delete their own.
       // Manage can delete any menu.
       match /tools-data/menus/items/{id} {

@@ -265,3 +265,62 @@ body[data-theme="orange"] { --glowRGB: 255, 176, 102; --warmRGB: 255, 207, 58; -
 .theme-name { font-family: var(--groovy); font-size: 6vh; line-height: 1.08; color: var(--sun); margin-top: .6vh; -webkit-text-stroke: .2vh var(--ink); paint-order: stroke fill; text-shadow: .4vh .4vh 0 var(--ink), 0 0 2.6vh rgba(var(--warmRGB), .55); }
 .theme-note { font-family: var(--round); font-weight: 600; font-size: 2.8vh; color: var(--cream); margin-top: 1vh; }
 .theme-note b { color: var(--sun); }
+
+/* ---------- holiday look (turned on in Kava Hub → TV Screens → Screens) ---------- */
+/* Room for the garland: the header moves down a little and the slides with it. */
+body.holiday #top { top: 4.2vh; }
+body.holiday #stage { top: 15.6vh; }
+#holiday { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+.hol-garland { position: absolute; top: 0; left: 0; filter: drop-shadow(0 .6vh .5vh rgba(0, 0, 0, .45)); }
+.hol-light { animation: twinkle 2.4s ease-in-out infinite; }
+@keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.hol-ball { animation: swing 4.5s ease-in-out infinite; }
+@keyframes swing { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg); } }
+
+/* tinsel strands down the sides */
+.hol-tinsel { position: absolute; top: 1vh; width: 3.2vw; height: 70vh; }
+.hol-left { left: 0; } .hol-right { right: 0; transform: scaleX(-1); }
+.hol-strand { position: absolute; top: 0; left: var(--x); width: .9vh; height: var(--len); transform-origin: top center;
+  background: repeating-linear-gradient(170deg, var(--c) 0 .35vh, transparent .35vh .6vh, rgba(255, 255, 255, .85) .6vh .75vh, transparent .75vh 1.1vh);
+  -webkit-mask: linear-gradient(#000 80%, transparent); mask: linear-gradient(#000 80%, transparent);
+  animation: sway 5s ease-in-out infinite; }
+.hol-strand::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .9), transparent 40%);
+  opacity: 0; animation: shine 3.2s ease-in-out infinite; animation-delay: inherit; }
+@keyframes sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes shine { 0%, 100% { opacity: 0; } 50% { opacity: .7; } }
+
+/* tinsel fringe on top of the news ticker (or the bottom edge when there's no ticker) */
+.hol-fringe { position: absolute; left: 0; right: 0; bottom: 8.4vh; height: 2vh;
+  background: repeating-linear-gradient(90deg, #F0BF17 0 .3vh, #fff6c2 .3vh .45vh, #dfe6ea .45vh .75vh, #FF8A2A .75vh 1vh, transparent 1vh 1.25vh);
+  -webkit-mask: linear-gradient(transparent, #000 35%); mask: linear-gradient(transparent, #000 35%); }
+body.no-ticker .hol-fringe { bottom: 0; }
+.hol-fringe-shine { position: absolute; inset: 0; background: linear-gradient(90deg, transparent 30%, rgba(255, 255, 255, .9) 50%, transparent 70%);
+  animation: fringe 6s linear infinite; }
+@keyframes fringe { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+
+/* snow */
+.hol-snow { position: absolute; inset: 0; }
+.flake { position: absolute; top: 0; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: var(--o);
+  animation-name: fall; animation-timing-function: linear; animation-iteration-count: infinite; will-change: transform; }
+.flake.big { width: auto; height: auto; background: none; color: #fff; font-size: var(--s); line-height: 1; text-shadow: 0 0 .6vh rgba(255, 255, 255, .6); }
+@keyframes fall { from { transform: translate(0, -6vh) rotate(0deg); } to { transform: translate(var(--sway), 106vh) rotate(240deg); } }
+
+/* Holiday colors: the whole board shifts to Christmas red, with holly green and gold.
+   (Beats both TV color choices, Jungle and Night, while the holiday look is on.) */
+body.holiday, body.holiday[data-theme="orange"] {
+  --jungle: #4a0a12; --jungle-2: #6d0f1b; --leaf: #1f7a3a; --neon: #3fbf5a; --lime: #9fe07a;
+  --orange: #D7263D; --orange-2: #ff4d5e; --sun: #F0BF17; --muted: #f6d9d9; --wash: rgba(70, 8, 16, .82);
+  background-color: #4a0a12;
+}
+body.holiday #wash, body.holiday[data-theme="orange"] #wash {
+  background: radial-gradient(ellipse 80% 75% at 50% 45%, rgba(92, 10, 22, .8) 0%, rgba(26, 3, 7, .94) 100%);
+}
+body.holiday .card, body.holiday .pill { background: rgba(48, 5, 11, .66); border-color: rgba(240, 191, 23, .45); }
+/* drink photos behind slides get a red wash too */
+body.holiday .slide > .bg { filter: sepia(.35) hue-rotate(-28deg) saturate(1.35) brightness(.92); }
+body.holiday .slide > .bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(120, 10, 25, .45), rgba(40, 3, 8, .55)); }
+body.holiday #ticker { background: #5a0b16; border-top-color: #F0BF17; }
+body.holiday #ticker .tag { background: #1f7a3a; }
+body.holiday .retro { text-shadow: .55vh .55vh 0 #D7263D, 1vh 1vh 0 #1f7a3a; }
+body.holiday #logo { filter: drop-shadow(0 .6vh 1.2vh rgba(0, 0, 0, .6)) drop-shadow(0 0 1.4vh rgba(240, 191, 23, .35)); }
+body.holiday .hh .when { color: var(--sun); }

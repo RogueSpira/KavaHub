@@ -1,12 +1,11 @@
-// Tile definition for "Inventory Requests". Not built yet: shows a "Coming soon" screen.
-// When this tool is built, add an index.js here, point load() at it and set status to "live".
+// Tile definition for "Inventory": weekly counts, deliveries, usage rates and what to buy.
 export default {
   id: "inventory",
-  name: "Inventory Requests",
+  name: "Inventory",
   icon: "📦",
-  blurb: "Ask for supplies before they run out",
+  blurb: "Weekly counts, usage and what to buy",
   accent: "orange",
-  status: "soon",
-  levels: { use: "Submit requests", manage: "Mark requests ordered or received" },
-  load: () => import("../_shared/soon.js"),
+  status: "live",
+  levels: { use: "Do the weekly count and log deliveries", manage: "Also add and change items, fix entries and settings" },
+  load: () => import("./index.js"),
 };

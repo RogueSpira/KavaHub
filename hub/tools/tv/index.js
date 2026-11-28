@@ -533,6 +533,44 @@ function sectionEditor(pane, ctx, store, id) {
 /* ======================================================================
    SCREENS (Manage) — slides, order, timing and colors per TV
    ====================================================================== */
+// Holiday look for every TV: garland, tinsel and (optionally) snow. Saves the moment it's changed.
+// Stored in tv/config as holiday: { on, snow: "off" | "light" | "heavy", until: "YYYY-MM-DD" | "" }.
+function holidayCard(ctx, store) {
+  // Kept here too, so the card shows the new setting straight away (the TV data catches up a moment later).
+  let mine = null;
+  const cur = () => ({ on: false, snow: "light", until: "", ...(mine || store.tv.config?.holiday || {}) });
+  const card = h("div", { class: "card form tv-holiday" });
+  async function save(changes) {
+    const next = { ...cur(), ...changes };
+    try {
+      await ctx.api.saveTv("config", { perms: DEFAULT_PERMS, screens: {}, ...(store.tv.config || {}), holiday: next });
+      mine = next;
+      ctx.toast(changes.on === true ? "🎄 Holiday look is on. The TVs change in a few seconds." : changes.on === false ? "Holiday look is off" : "Saved");
+      ctx.log(changes.on === true ? "Turned on the TV holiday look" : changes.on === false ? "Turned off the TV holiday look" : "Changed the TV holiday look", "");
+    } catch (e) { fail(ctx, e); }
+    paint();
+  }
+  function paint() {
+    const hol = cur();
+    const ended = hol.on && hol.until && businessKey() >= hol.until;
+    const live = hol.on && !ended;
+    // A sensible end date the first time it's turned on: Jan 2 after the holidays.
+    const jan2 = () => { const d = new Date(); return `${d.getMonth() >= 6 ? d.getFullYear() + 1 : d.getFullYear()}-01-02`; };
+    add(clear(card),
+      h("div", { class: "tv-holiday-head" }, h("span", { class: "tv-holiday-title" }, "🎄 Holiday look"), live ? h("span", { class: "chip chip-ok" }, "On") : null),
+      h("p", { class: "muted small" }, "Garland with bows and twinkling lights across the top, tinsel down the sides and along the news bar, and falling snow. Every TV switches together."),
+      live ? null : h("a", { class: "btn small ghost", href: `${BOARD}?holiday`, target: "_blank", rel: "noopener" }, "Preview it first ↗"),
+      field("Holiday look", seg([{ value: false, label: "Off" }, { value: true, label: "🎄 On" }], live, (v) => save(v ? { on: true, until: hol.until && businessKey() < hol.until ? hol.until : jan2() } : { on: false }))),
+      live ? h("div", { class: "tv-two" },
+        field("Snow", seg([{ value: "off", label: "None" }, { value: "light", label: "❄ Light" }, { value: "heavy", label: "❄❄ Heavy" }], hol.snow || "light", (v) => save({ snow: v }))),
+        field("Turn off by itself on", h("input", { class: "input", type: "date", value: hol.until || "", onchange: (e) => save({ until: e.target.value || "" }) }),
+          "Leave blank to keep it on until you switch it off.")) : null,
+      ended ? h("p", { class: "muted small" }, `It switched off by itself on ${dateOfKey(hol.until).toLocaleDateString([], { month: "short", day: "numeric" })}.`) : null);
+  }
+  paint();
+  return card;
+}
+
 function screensView(pane, ctx, store) {
   const cfg = withDefaults("config", store.tv.config);
   const screens = structuredClone(cfg.screens || {});
@@ -587,7 +625,8 @@ function screensView(pane, ctx, store) {
     } catch (e) { fail(ctx, e); }
     save.disabled = false;
   }
-  add(clear(pane), 
+  add(clear(pane),
+    holidayCard(ctx, store),
     h("div", { class: "pane-head" }, h("p", { class: "muted" }, "Pick what each TV shows. Each TV opens its own address."),
       h("button", { class: "btn", type: "button", onclick: () => {
         const n = Math.max(0, ...Object.keys(screens).map(Number).filter((x) => !isNaN(x))) + 1;

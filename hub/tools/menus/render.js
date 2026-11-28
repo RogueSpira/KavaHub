@@ -46,8 +46,7 @@ export function renderMenu(menu) {
         tag ? h("div", { class: "mm-tag" }, tag) : null),
       m.event ? h("div", { class: "mm-event" }, m.event) : null,
       sections.map(section),
-      m.footer ? h("div", { class: "mm-foot" }, m.footer) : null,
-      h("div", { class: "mm-zero" }, "Good vibes · Zero proof")));
+      m.footer ? h("div", { class: "mm-foot" }, m.footer) : null));
 }
 
 function section(s) {

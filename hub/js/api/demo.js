@@ -14,8 +14,8 @@ const id = (p) => `${p}-${(seq++).toString(36)}`;
 
 const ROLES = {
   owner: { id: "owner", name: "Owner", rank: 100, system: true, perms: {} },
-  manager: { id: "manager", name: "Manager", rank: 50, system: false, perms: { tv: 2, checklists: 2, knowledge: 2, suggestions: 2, quests: 2, menus: 2, reels: 2, admin: 0 } },
-  kavatender: { id: "kavatender", name: "Kavatender", rank: 10, system: false, perms: { tv: 1, checklists: 1, knowledge: 1, suggestions: 1, quests: 1, menus: 1, reels: 1, admin: 0 } },
+  manager: { id: "manager", name: "Manager", rank: 50, system: false, perms: { tv: 2, checklists: 2, knowledge: 2, suggestions: 2, quests: 2, menus: 2, reels: 2, inventory: 2, admin: 0 } },
+  kavatender: { id: "kavatender", name: "Kavatender", rank: 10, system: false, perms: { tv: 1, checklists: 1, knowledge: 1, suggestions: 1, quests: 1, menus: 1, reels: 1, inventory: 0, admin: 0 } },
 };
 const store = {
   location: fresh ? null : { id: LOCATION_ID, name: "Kava & Co. Mandarin", setupDone: true, settings: { autoLockSeconds: 120 } },
@@ -309,6 +309,44 @@ export async function deleteArticle(aid) { await wait(100); const i = kb.findInd
 // Demo: nothing is uploaded; the picture stays in the page as-is.
 export async function uploadImage(_tool, dataUrl) { await wait(300); return dataUrl; }
 export async function copyImage(_tool, url) { await wait(150); return url; }
+
+/* ---------- Inventory (demo: 8 weeks of made-up counts so the charts have something to show) ---------- */
+const inv = (() => {
+  const items = [
+    ["Vanilla syrup", "Syrups", "bottle", 6.2, 2], ["Hibiscus syrup", "Syrups", "bottle", 3.1, null], ["Mango purée", "Syrups", "bottle", 2.4, null],
+    ["Coconut cream", "Mixers", "can", 9, 4], ["Oat milk", "Mixers", "carton", 7.5, null], ["Lemon juice", "Mixers", "bottle", 1.2, null],
+    ["16 oz cups", "Cups & lids", "sleeve", 4.5, 2], ["Lids", "Cups & lids", "sleeve", 4.3, 2], ["Straws", "Cups & lids", "box", 0.6, null],
+    ["Kava root (1 kg)", "Kava", "bag", 2.8, 2], ["Sanitizer", "Cleaning", "jug", 0.4, null], ["Paper towels", "Cleaning", "roll", 5, 4],
+  ].map(([name, category, unit, rate, minLevel], i) => ({ id: `it${i}`, name, category, unit, minLevel, active: true, rate }));
+  const day = 864e5, start = Date.now() - 56 * day;
+  const counts = [], deliveries = [], stock = Object.fromEntries(items.map((it) => [it.id, Math.ceil(it.rate * 2.5)]));
+  for (let w = 0; w <= 8; w++) {
+    const at = new Date(start + w * 7 * day);
+    if (w) for (const it of items) stock[it.id] = Math.max(0, Math.round((stock[it.id] - it.rate * (0.75 + ((w * 7 + it.id.length * 3) % 5) / 10)) * 2) / 2);
+    counts.push({ id: `c${w}`, at, by: w % 2 ? "Rogue" : "Josh", qty: { ...stock } });
+    if (w < 8 && w % 2 === 0) {
+      const qty = {};
+      for (const it of items) if (stock[it.id] < it.rate * 2 && !["it1", "it7"].includes(it.id)) { qty[it.id] = Math.ceil(it.rate * 2); stock[it.id] += qty[it.id]; }
+      if (Object.keys(qty).length) deliveries.push({ id: `d${w}`, at: new Date(+at + 3 * day), by: "Josh", qty, note: "Weekly order" });
+    }
+  }
+  items.forEach((it) => delete it.rate);
+  return { items, counts: counts.reverse(), deliveries: deliveries.reverse(), settings: {} };
+})();
+const invLevel = () => { const u = me(); return !u ? 0 : u.roleId === "owner" ? 2 : (u.overrides.inventory ?? store.roles[u.roleId]?.perms.inventory ?? 0); };
+const needInv = (lvl) => { if (invLevel() < lvl) throw new Error("Missing or insufficient permissions."); };
+export function watchInventory(cb) { return watch(() => cb(structuredClone(inv))); }
+export async function saveInvItem(session, iid, data) {
+  await wait(100); needInv(2);
+  const clean = { name: data.name, category: data.category, unit: data.unit, minLevel: data.minLevel ?? null, active: data.active !== false };
+  if (iid) Object.assign(inv.items.find((x) => x.id === iid), clean); else { iid = id("it"); inv.items.push({ id: iid, ...clean }); }
+  inv.items.sort((a, b) => a.name.localeCompare(b.name)); changed(); return iid;
+}
+export async function deleteInvItem(iid) { await wait(80); needInv(2); inv.items = inv.items.filter((x) => x.id !== iid); changed(); }
+export async function saveInvCount(session, qty) { await wait(120); needInv(1); inv.counts.unshift({ id: id("c"), at: now(), by: session.me.name, qty }); changed(); }
+export async function saveInvDelivery(session, { qty, note, at }) { await wait(120); needInv(1); inv.deliveries.unshift({ id: id("d"), at: at || now(), by: session.me.name, qty, note: note || "" }); inv.deliveries.sort((a, b) => b.at - a.at); changed(); }
+export async function deleteInvEntry(kind, eid) { await wait(80); needInv(2); const k = kind === "count" ? "counts" : "deliveries"; inv[k] = inv[k].filter((x) => x.id !== eid); changed(); }
+export async function saveInvSettings(session, s) { await wait(80); needInv(2); inv.settings = { ...inv.settings, ...s }; changed(); }
 
 /* ---------- community photos (demo: a few local pictures stand in for the Drive folder) ---------- */
 const DEMO_PICS = ["/board/assets/christian.jpg", "/board/assets/drinks/upnext.jpg", "/board/assets/crew/wheatyn.jpg", "/board/assets/drinks/welcome.jpg",
