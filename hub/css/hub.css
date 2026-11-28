@@ -826,3 +826,4 @@ button.cl-row:active { transform: scale(.99); }
 .inv-count-view { display: grid; gap: 4px; max-height: 60vh; overflow: auto; }
 .inv-count-view-row { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 6px 0; }
 .inv-set { max-width: 120px; }
+.inv-cat-pick { display: grid; gap: 8px; }

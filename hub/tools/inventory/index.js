@@ -21,6 +21,7 @@ export function mount(el, ctx) {
   const view = ctx.sub[0] || "stock";
   let data = null, failed = false;
   let range = 84; // days shown in the report charts
+  let lastCategory = ""; // remembered between "Add item"s
   const pane = h("section", { class: "pane" });
   const nav = h("nav", { class: "tabs", role: "tablist" });
   add(el, nav, pane);
@@ -346,9 +347,17 @@ export function mount(el, ctx) {
   }
   async function editItem(it) {
     const name = h("input", { class: "input", maxlength: "60", value: it?.name || "", placeholder: "e.g. Vanilla syrup" });
-    const cats = [...new Set([...CATEGORIES, ...data.items.map((i) => i.category).filter(Boolean)])];
-    const catList = h("datalist", { id: "inv-cats" }, cats.map((c) => h("option", { value: c })));
-    const category = h("input", { class: "input", maxlength: "30", list: "inv-cats", value: it?.category || "", placeholder: "Syrups, Cups & lids…" });
+    // Category is picked from a list (the presets plus any already in use). "New category…" opens a box
+    // to type one. A new item starts on the category used last, so adding a run of syrups is quick.
+    const cats = [...new Set([...CATEGORIES, ...data.items.map((i) => i.category).filter(Boolean)])].sort((a, b) => a.localeCompare(b));
+    const startCat = it ? it.category || "" : lastCategory || cats[0];
+    const NEW = "__new";
+    const newCat = h("input", { class: "input", maxlength: "30", placeholder: "Type the new category", hidden: true });
+    const category = h("select", { class: "input", onchange: () => { newCat.hidden = category.value !== NEW; if (!newCat.hidden) newCat.focus(); } },
+      [...cats.map((c) => h("option", { value: c, selected: c === startCat }, c)),
+        !it?.category && it ? h("option", { value: "", selected: true }, "(none)") : null,
+        h("option", { value: NEW }, "+ New category…")].filter(Boolean));
+    const catValue = () => (category.value === NEW ? newCat.value.trim() : category.value);
     const unitList = h("datalist", { id: "inv-units" }, UNITS.map((u) => h("option", { value: u })));
     const unit = h("input", { class: "input", maxlength: "20", list: "inv-units", value: it?.unit || "bottle", placeholder: "bottle" });
     const min = h("input", { class: "input", type: "number", min: "0", step: "0.5", value: it?.minLevel ?? "", placeholder: "Optional" });
@@ -366,13 +375,15 @@ export function mount(el, ctx) {
       if (!n) throw new Error("Give it a name.");
       if (data.items.some((x) => x.id !== it?.id && x.name.toLowerCase() === n.toLowerCase())) throw new Error("There's already an item with that name.");
       const m = min.value.trim() === "" ? null : Math.max(0, Number(min.value));
-      await ctx.api.saveInvItem(ctx.session(), it?.id, { name: n, category: category.value.trim(), unit: u, minLevel: m, active: tracking });
+      if (category.value === NEW && !newCat.value.trim()) throw new Error("Type the new category's name.");
+      await ctx.api.saveInvItem(ctx.session(), it?.id, { name: n, category: catValue(), unit: u, minLevel: m, active: tracking });
+      lastCategory = catValue();
       ctx.log(it ? "Edited inventory item" : "Added inventory item", n); ctx.toast(it ? "Saved" : `Added ${n}`);
       return true;
     } });
-    await modal({ title: it ? "Edit item" : "New item", actions, body: h("div", { class: "form" }, catList, unitList,
+    await modal({ title: it ? "Edit item" : "New item", actions, body: h("div", { class: "form" }, unitList,
       field("Name", name),
-      h("div", { class: "tv-two" }, field("Category", category), field("Counted in", unit, "What you count: bottle, sleeve, bag…")),
+      h("div", { class: "tv-two" }, field("Category", h("div", { class: "inv-cat-pick" }, category, newCat)), field("Counted in", unit, "What you count: bottle, sleeve, bag…")),
       field("Warn at (optional)", min, "Show it as low at this many or fewer, even before there's a usage rate."),
       it ? field("Tracking", seg([{ value: true, label: "Tracking" }, { value: false, label: "Not tracking" }], tracking, (v) => { tracking = v; }), "“Not tracking” hides it from counts and the stock list but keeps its history.") : null) });
   }
