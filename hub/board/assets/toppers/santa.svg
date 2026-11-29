@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 170">
+  <!-- Santa hat for the TV board's holiday look (original drawing). -->
+  <path d="M28 128 C 40 70, 80 22, 132 16 C 168 12, 196 40, 200 78 C 186 60, 166 50, 150 58 C 168 80, 180 104, 186 128 Z" fill="#D7263D" stroke="#3a0710" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M60 110 C 76 70, 104 40, 136 34" fill="none" stroke="#ff5a6c" stroke-width="10" stroke-linecap="round" opacity=".55"/>
+  <circle cx="198" cy="86" r="18" fill="#FFF8EE" stroke="#3a0710" stroke-width="6"/>
+  <rect x="14" y="118" width="186" height="40" rx="20" fill="#FFF8EE" stroke="#3a0710" stroke-width="6"/>
+  <path d="M34 132 h20 M70 140 h24 M112 130 h20 M150 140 h22" stroke="#e7dccb" stroke-width="5" stroke-linecap="round"/>
+</svg>

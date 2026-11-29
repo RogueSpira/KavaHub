@@ -14,6 +14,7 @@ import {
   dateOfKey, WEEKDAYS, NTH, occurrences, repeatLabel, isRecurring, okImage, timeMinutes, fmtTime, monthKey, themeFor,
 } from "../../js/tv-shared.js";
 import { levelFor } from "../../js/perms.js";
+import { topperOf, topperStyle, validHat, clamp, TOPPERS, DEFAULT_TOPPER, MANNY_SPOT } from "../../js/hat.js";
 
 const BOARD = "/board/";
 // Like el.append, but skips empty bits (null/false) and flattens lists.
@@ -359,11 +360,70 @@ function crewEditor(pane, ctx, store) {
   const rosterBox = h("div", { class: "tv-items" }), weekBox = h("div", { class: "tv-week" });
   const save = h("button", { class: "btn primary", type: "button", onclick: doSave }, "Save");
 
+  // Head spots for the photo topper (Santa hat, party hat…): found automatically from each person's
+  // face, then fixable by hand. Which graphic shows is set in Screens → Photo toppers.
+  const hatNote = h("p", { class: "muted small tv-lead" });
+  async function autoHat(p) {
+    if (!p.photo || !okImage(p.photo)) return;
+    p.hatState = "finding"; paintRoster();
+    try {
+      const { findHat } = await import("../../js/facefind.js");
+      const hat = await findHat(p.photo);
+      p.hat = hat; p.hatState = hat ? "auto" : "none"; p.hatChanged = true;
+    } catch (e) { console.warn("[tv] face finder", e); p.hatState = "none"; }
+    paintRoster(); paintHatNote();
+  }
+  function paintHatNote() {
+    const n = roster.filter((p) => p.hatChanged).length;
+    hatNote.textContent = n ? `🎩 Hats placed for ${n} ${n === 1 ? "person" : "people"}. Check them with the 🎩 button, then tap Save.` : "";
+  }
+  function hatButton(p) {
+    if (!p.photo) return null;
+    const label = p.hatState === "finding" ? "🎩 Finding face…" : p.hatState === "none" ? "🎩 Place hat" : validHat(p.hat) ? "🎩 Hat" : "🎩 Place hat";
+    return h("button", { class: `btn small ghost tv-hat-btn${p.hatState === "none" ? " warn" : ""}`, type: "button", disabled: p.hatState === "finding", onclick: () => editHat(p) }, label);
+  }
+  async function editHat(p) {
+    let hat = validHat(p.hat) ? { ...p.hat } : { x: 50, y: 22, w: 40, r: 0 };
+    const tp = topperOf(store.tv.config?.topper);
+    const hatImg = h("img", { class: "tv-hat", src: tp.src || TOPPERS.santa.src, alt: "", draggable: "false" });
+    const stage = h("div", { class: "tv-hat-stage" }, h("img", { class: "tv-hat-photo", src: p.photo, alt: "", draggable: "false" }), hatImg);
+    const note = h("p", { class: "muted small" });
+    const size = h("input", { type: "range", min: "15", max: "140", step: "1", value: hat.w, oninput: (e) => { hat.w = +e.target.value; paint(); } });
+    const tilt = h("input", { type: "range", min: "-40", max: "40", step: "1", value: hat.r || 0, oninput: (e) => { hat.r = +e.target.value; paint(); } });
+    const paint = () => Object.assign(hatImg.style, topperStyle(hat, tp.src ? tp : topperOf({ graphic: "santa" })));
+    const say = (st) => { note.textContent = st === "auto" ? "Placed automatically. Drag it if it's off." : st === "none" ? "Couldn't find a face in this photo. Drag the hat onto their head." : "Drag the hat onto their head. Use the sliders for size and tilt."; };
+    // Drag: pointer moves turn into % of the frame.
+    let drag = null;
+    hatImg.addEventListener("pointerdown", (e) => { e.preventDefault(); hatImg.setPointerCapture(e.pointerId); const r = stage.getBoundingClientRect(); drag = { sx: e.clientX, sy: e.clientY, x: hat.x, y: hat.y, w: r.width, h: r.height }; });
+    hatImg.addEventListener("pointermove", (e) => { if (!drag) return; hat.x = clamp(drag.x + ((e.clientX - drag.sx) / drag.w) * 100, -20, 120); hat.y = clamp(drag.y + ((e.clientY - drag.sy) / drag.h) * 100, -20, 120); paint(); });
+    const end = () => { drag = null; };
+    hatImg.addEventListener("pointerup", end); hatImg.addEventListener("pointercancel", end);
+    const again = h("button", { class: "btn small", type: "button", onclick: async (e) => {
+      const b = e.currentTarget; b.disabled = true; note.textContent = "Looking for the face…";
+      try {
+        const { findHat } = await import("../../js/facefind.js");
+        const found = await findHat(p.photo);
+        if (found) { hat = { ...found }; size.value = hat.w; tilt.value = hat.r; paint(); }
+        say(found ? "auto" : "none");
+      } catch { note.textContent = "The face finder didn't load. Place the hat by hand."; }
+      b.disabled = false;
+    } }, "🔍 Find the face again");
+    paint(); say(p.hatState === "none" ? "none" : validHat(p.hat) && p.hat.auto ? "auto" : "");
+    const ok = await modal({ title: `Hat spot · ${p.name || "Kavatender"}`, body: h("div", { class: "tv-hat-edit" }, stage, note,
+      field("Size", size), field("Tilt", tilt), h("div", { class: "tv-hat-actions" }, again),
+      h("p", { class: "muted small" }, `Showing the ${tp.name.toLowerCase()}. Any topper you pick later sits in this same spot. Saved when you tap Save on this page.`)),
+      actions: [{ label: "Cancel", kind: "ghost", value: false }, { label: "Use this", kind: "primary", value: true }] });
+    if (!ok) return;
+    p.hat = { x: hat.x, y: hat.y, w: hat.w, r: hat.r || 0, auto: false }; p.hatState = ""; p.hatChanged = true;
+    paintRoster(); paintHatNote();
+  }
+
   function paintRoster() {
     clear(rosterBox);
     roster.forEach((p, i) => add(rosterBox, h("div", { class: "card tv-item tv-person" },
-      photoInput(ctx, p.photo, (v) => { p.photo = v; }, { round: true }),
+      photoInput(ctx, p.photo, (v) => { p.photo = v; p.hat = null; p.hatState = ""; if (v) autoHat(p); else paintRoster(); }, { round: true }),
       h("input", { class: "input", maxlength: "30", value: p.name || "", placeholder: "Name", oninput: (e) => { p.name = e.target.value; paintWeek(); } }),
+      hatButton(p),
       h("button", { class: "icon-btn", type: "button", "aria-label": `Remove ${p.name}`, onclick: async () => {
         if (!(await confirm(`Remove ${p.name || "this person"}?`, "They'll come off the weekly schedule too.", "Remove"))) return;
         roster.splice(i, 1);
@@ -400,16 +460,20 @@ function crewEditor(pane, ctx, store) {
     for (let d = 0; d < 7; d++) { const w = weekly[d] || {}; week[d] = { opener: ids.has(w.opener) ? w.opener : null, closer: ids.has(w.closer) ? w.closer : null }; }
     save.disabled = true;
     try {
-      await ctx.api.mergeTv("crew", { roster: clean.map(({ id, name, photo }) => ({ id, name, photo: photo || "" })), weekly: week });
+      const r2 = (v) => Math.round(v * 10) / 10;
+      await ctx.api.mergeTv("crew", { roster: clean.map(({ id, name, photo, hat }) => ({ id, name, photo: photo || "",
+        ...(photo && validHat(hat) ? { hat: { x: r2(hat.x), y: r2(hat.y), w: r2(hat.w), r: Math.round(hat.r || 0), auto: !!hat.auto } } : {}) })), weekly: week });
       saved(ctx, "Who's Working"); ctx.navigate(`${ctx.base}/content`);
     } catch (e) { fail(ctx, e); save.disabled = false; }
   }
 
   add(clear(pane), backTo(ctx), h("h2", { class: "cl-date" }, "🧑‍🍳 Who's Working"),
-    h("h3", { class: "tv-h3" }, "Kavatenders"), h("p", { class: "muted small tv-lead" }, "Names and photos shown on the TVs. A tall photo (portrait) looks best."), rosterBox,
+    h("h3", { class: "tv-h3" }, "Kavatenders"), h("p", { class: "muted small tv-lead" }, "Names and photos shown on the TVs. A tall photo (portrait) looks best."), hatNote, rosterBox,
     h("h3", { class: "tv-h3" }, "Weekly schedule"), h("p", { class: "muted small tv-lead" }, "Who the TVs show each day unless someone changes it on the Today tab."), weekBox,
     h("div", { class: "cl-edit-actions tv-save" }, h("span", { class: "spacer" }), save));
   paintRoster(); paintWeek();
+  // Anyone with a photo but no hat yet gets one placed automatically (one at a time).
+  (async () => { for (const p of roster) if (p.photo && !validHat(p.hat)) await autoHat(p); })();
   return null;
 }
 const backTo = (ctx) => h("button", { class: "btn ghost small", type: "button", onclick: () => ctx.navigate(`${ctx.base}/content`) }, "← All slides");
@@ -571,6 +635,70 @@ function holidayCard(ctx, store) {
   return card;
 }
 
+// Photo toppers: a graphic on each kavatender's head (and Manny's) on the TVs. Pick a built-in one or
+// upload your own (a PNG with a see-through background), choose when it shows, and fine-tune the fit.
+// Saved in tv/config.topper (see js/hat.js).
+function topperCard(ctx, store) {
+  let mine = null;
+  const cur = () => ({ ...DEFAULT_TOPPER, ...(mine || store.tv.config?.topper || {}) });
+  const card = h("div", { class: "card form tv-topper" });
+  async function save(changes, quiet) {
+    const next = { ...cur(), ...changes };
+    try {
+      await ctx.api.saveTv("config", { perms: DEFAULT_PERMS, screens: {}, ...(store.tv.config || {}), topper: next });
+      mine = next;
+      if (!quiet) ctx.toast("Saved. The TVs update in a few seconds.");
+      ctx.log("Changed the TV photo topper", next.graphic);
+    } catch (e) { fail(ctx, e); }
+    paint();
+  }
+  const fileIn = h("input", { type: "file", accept: "image/png,image/webp,image/gif,image/svg+xml,image/*", hidden: true, onchange: async (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+    try {
+      ctx.toast("Uploading…");
+      const src = await ctx.api.uploadImage("tv", await shrinkImage(f));
+      await save({ graphic: "custom", src, lift: 0, size: 100 });
+    } catch (err) { ctx.toast(`Couldn't upload: ${err.message}`, "err"); }
+  } });
+  // A sample photo (someone with a head spot) and Manny, to see the fit.
+  function preview(t) {
+    const roster = withDefaults("crew", store.tv.crew).roster || [];
+    const who = roster.find((p) => p.photo && validHat(p.hat) && okImage(p.photo));
+    const pic = (src, spot, cls) => h("div", { class: `tv-topper-pic ${cls}` }, h("img", { class: "tv-topper-base", src, alt: "" }),
+      t.src ? h("img", { class: "tv-topper-hat", src: t.src, alt: "", style: topperStyle(spot, t) }) : null);
+    return h("div", { class: "tv-topper-previews" },
+      who ? pic(who.photo, who.hat, "frame") : h("div", { class: "tv-topper-pic frame empty muted small" }, "Add staff photos in Slides → Who's Working to see it on a person"),
+      pic("/board/assets/manny.png", MANNY_SPOT, "manny"));
+  }
+  function paint() {
+    const t = topperOf(cur());
+    const choice = (id, label, src) => h("button", { type: "button", class: `tv-topper-choice${t.graphic === id ? " on" : ""}`, title: label,
+      onclick: () => (id === "custom" && !cur().src ? fileIn.click() : save({ graphic: id, lift: 0, size: 100 })) },
+      src ? h("img", { src, alt: "" }) : h("span", { class: "tv-topper-up" }, "＋"), h("span", { class: "small" }, label));
+    add(clear(card),
+      h("div", { class: "tv-holiday-head" }, h("span", { class: "tv-holiday-title" }, "🎩 Photo toppers")),
+      h("p", { class: "muted small" }, "A graphic on each kavatender's head, and on Manny. The hat spots come from Slides → Who's Working (🎩 button)."),
+      field("Show on the TVs", seg([{ value: "off", label: "Off" }, { value: "holiday", label: "With the holiday look" }, { value: "always", label: "Always" }], t.show, (v) => save({ show: v }))),
+      field("Graphic", h("div", { class: "tv-topper-grid" },
+        Object.entries(TOPPERS).map(([id, g]) => choice(id, g.name, g.src)),
+        choice("custom", cur().src ? "Your picture" : "Upload your own", cur().src || ""),
+        cur().src ? h("button", { class: "btn small ghost", type: "button", onclick: () => fileIn.click() }, "Upload a different one") : null, fileIn)),
+      t.src ? preview(t) : null,
+      t.src ? h("div", { class: "tv-two" },
+        field("Sits higher / lower", h("input", { type: "range", min: "-30", max: "30", step: "1", value: -(cur().lift || 0),
+          oninput: (e) => { mine = { ...cur(), lift: -Number(e.target.value) }; paintPreviewOnly(); }, onchange: (e) => save({ lift: -Number(e.target.value) }, true) })),
+        field("Size", h("input", { type: "range", min: "50", max: "200", step: "5", value: cur().size || 100,
+          oninput: (e) => { mine = { ...cur(), size: Number(e.target.value) }; paintPreviewOnly(); }, onchange: (e) => save({ size: Number(e.target.value) }, true) }))) : null,
+      h("a", { class: "btn small ghost", href: `${BOARD}?topper=${encodeURIComponent(t.graphic)}`, target: "_blank", rel: "noopener" }, "Preview on a TV screen ↗"));
+  }
+  function paintPreviewOnly() {
+    const old = card.querySelector(".tv-topper-previews");
+    if (old) old.replaceWith(preview(topperOf(cur())));
+  }
+  paint();
+  return card;
+}
+
 function screensView(pane, ctx, store) {
   const cfg = withDefaults("config", store.tv.config);
   const screens = structuredClone(cfg.screens || {});
@@ -627,6 +755,7 @@ function screensView(pane, ctx, store) {
   }
   add(clear(pane),
     holidayCard(ctx, store),
+    topperCard(ctx, store),
     h("div", { class: "pane-head" }, h("p", { class: "muted" }, "Pick what each TV shows. Each TV opens its own address."),
       h("button", { class: "btn", type: "button", onclick: () => {
         const n = Math.max(0, ...Object.keys(screens).map(Number).filter((x) => !isNaN(x))) + 1;

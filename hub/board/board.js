@@ -11,6 +11,27 @@ import {
   fmtRange, boldParts, okImage, businessDate, keyOf, WEEKDAYS, isFeatured, themeFor, isLastOfMonth,
 } from "../js/tv-shared.js";
 import { applyHoliday } from "./holiday.js";
+import { topperOf, toppersOn, topperStyle, validHat, MANNY_SPOT, CORNER_SPOT } from "../js/hat.js";
+import { holidayOn } from "./holiday.js";
+// ?topper=party (or santa, witch, bunny, crown, custom) previews a topper on this screen only.
+const TOPPER_PREVIEW = new URLSearchParams(location.search).get("topper");
+const topperCfg = () => (TOPPER_PREVIEW ? { ...(tv.config?.topper || {}), show: "always", graphic: TOPPER_PREVIEW } : tv.config?.topper);
+// Photo toppers: shown on the crew photos and Manny when switched on (always, or with the holiday look).
+function topperImg(spot) {
+  const t = topperOf(topperCfg());
+  return t.src ? h("img", { class: "hat", src: t.src, alt: "", style: css(topperStyle(spot, t)) }) : null;
+}
+function applyToppers() {
+  const t = topperOf(topperCfg());
+  const on = toppersOn(topperCfg(), holidayOn(holidayCfg(), keyOf(businessDate())));
+  document.body.classList.toggle("toppers", on);
+  const hat = document.querySelector("#manny .hat");
+  if (hat && t.src && hat.dataset.src !== t.src + t.anchor + t.scale) {
+    hat.dataset.src = t.src + t.anchor + t.scale;
+    hat.src = t.src; hat.style.cssText = css(topperStyle(MANNY_SPOT, t));
+  }
+}
+const css = (o) => Object.entries(o).map(([k, v]) => `${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}:${v}`).join(";");
 // ?holiday (or ?holiday=heavy / ?holiday=nosnow) previews the holiday look on this screen only.
 const HOLIDAY_PREVIEW = new URLSearchParams(location.search).has("holiday")
   ? { on: true, snow: { heavy: "heavy", nosnow: "off" }[new URLSearchParams(location.search).get("holiday")] || "light" } : null;
@@ -128,7 +149,10 @@ const BUILD = {
     const cards = [];
     const card = (p, chip, cls, d) => h("div", { class: `crew-card ${cls} in d${d}` },
       h("span", { class: `chip ${cls}` }, chip),
-      h("div", { class: "frame" }, img(p.photo, "", p.name) || h("div", { class: "initial" }, (p.name || "?")[0].toUpperCase())),
+      h("div", { class: "frame-wrap" }, h("div", { class: "frame" }, img(p.photo, "", p.name) || h("div", { class: "initial" }, (p.name || "?")[0].toUpperCase())),
+        // The photo topper (Santa hat, party hat…; only shows when it's switched on): on their head
+        // where the hub placed it, otherwise perched on the frame's corner.
+        topperImg(p.photo && validHat(p.hat) ? p.hat : CORNER_SPOT)),
       h("div", { class: "crew-name retro" }, p.name));
     if (c.opener && c.closer && c.opener.id === c.closer.id) cards.push(card(c.opener, "☀️ All Day 🌙", "", 1));
     else {
@@ -430,6 +454,7 @@ function apply(data, fromCache = false) {
   const s = screen();
   document.body.dataset.theme = s.theme === "orange" ? "orange" : "green";
   applyHoliday(holidayCfg(), keyOf(businessDate()));
+  applyToppers();
   if (changed.has("ticker") || !tickerDone) paintTicker();
   if (changed.has("community")) { watchDrive(); warmCommunity(); }
   preload();
@@ -544,7 +569,7 @@ function tick() {
   const pill = $("hhpill");
   pill.hidden = !live;
   if (live) pill.textContent = `🍹 Happy Hour · ${live.minutesLeft} min left`;
-  if (tv) applyHoliday(holidayCfg(), keyOf(businessDate())); // switches off by itself on its end date
+  if (tv) { applyHoliday(holidayCfg(), keyOf(businessDate())); applyToppers(); } // switches off by itself on its end date
   // Fresh start once a day (5:10 AM) so the TVs pick up any new version of the board.
   if (now.getHours() === 5 && now.getMinutes() === 10 && performance.now() > 3600e3) location.reload();
 }

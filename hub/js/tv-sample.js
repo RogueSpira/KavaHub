@@ -15,8 +15,8 @@ export function sampleTv() {
     crew: {
       roster: [
         { id: "josh", name: "Josh", photo: "/board/assets/crew/josh.jpg" },
-        { id: "daniel", name: "Daniel", photo: "/board/assets/crew/daniel.jpg" },
-        { id: "wheatyn", name: "Wheatyn", photo: "/board/assets/crew/wheatyn.jpg" },
+        { id: "daniel", name: "Daniel", photo: "/board/assets/crew/daniel.jpg", hat: { x: 49, y: 24, w: 30, r: -2, auto: true } },
+        { id: "wheatyn", name: "Wheatyn", photo: "/board/assets/crew/wheatyn.jpg", hat: { x: 45.1, y: 15.9, w: 35.5, r: -6, auto: true } },
       ],
       weekly: {
         0: { opener: "daniel", closer: "wheatyn" }, 1: { opener: "josh", closer: "daniel" }, 2: { opener: "wheatyn", closer: "josh" },

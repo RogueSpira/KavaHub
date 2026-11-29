@@ -324,3 +324,11 @@ body.holiday #ticker .tag { background: #1f7a3a; }
 body.holiday .retro { text-shadow: .55vh .55vh 0 #D7263D, 1vh 1vh 0 #1f7a3a; }
 body.holiday #logo { filter: drop-shadow(0 .6vh 1.2vh rgba(0, 0, 0, .6)) drop-shadow(0 0 1.4vh rgba(240, 191, 23, .35)); }
 body.holiday .hh .when { color: var(--sun); }
+
+/* Photo toppers (Santa hat, party hat, your own picture…): on Manny's head and the crew photos.
+   Positions come from js/hat.js; this only switches them on. */
+#manny > img:first-child { height: 100%; width: auto; display: block; }
+#manny .hat, .crew-card .hat { display: none; position: absolute; pointer-events: none; filter: drop-shadow(0 .4vh .4vh rgba(0, 0, 0, .35)); }
+.crew-card .frame-wrap { position: relative; }
+body.toppers #manny .hat, body.toppers .crew-card .hat { display: block; }
+.crew-card .hat { z-index: 2; }

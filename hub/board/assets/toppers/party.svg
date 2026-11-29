@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 230">
+  <!-- Party hat (original drawing). Sits on the head at its bottom edge. -->
+  <defs><clipPath id="c"><path d="M110 22 L182 206 Q110 224 38 206 Z"/></clipPath></defs>
+  <path d="M110 22 L182 206 Q110 224 38 206 Z" fill="#F36F03"/>
+  <g clip-path="url(#c)" stroke="#45DBE0" stroke-width="16">
+    <path d="M20 120 L200 60 M20 170 L200 110 M20 220 L200 160"/>
+  </g>
+  <g clip-path="url(#c)" fill="#FFF3E0"><circle cx="90" cy="150" r="7"/><circle cx="135" cy="125" r="6"/><circle cx="118" cy="185" r="6"/><circle cx="104" cy="90" r="5"/></g>
+  <path d="M110 22 L182 206 Q110 224 38 206 Z" fill="none" stroke="#0b0800" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M34 204 Q110 228 186 204" fill="none" stroke="#C0FF5B" stroke-width="12" stroke-linecap="round"/>
+  <circle cx="110" cy="20" r="16" fill="#C0FF5B" stroke="#0b0800" stroke-width="5"/>
+</svg>
