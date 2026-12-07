@@ -59,6 +59,10 @@ export function kpis(M, anchor) {
     month: { value: mtd.t, change: pmtd.n ? pct(mtd.t, pmtd.t) : null, label: MO[dt(A).getMonth()], prevLabel: pm.label },
     perDay: { value: avg(c30), change: ch(avg(c30), avg(p30)) },
     ticket: { value: tick(c30), change: ch(tick(c30), tick(p30)) },
+    ytd: (() => {
+      const y = +A.slice(0, 4), cur = sum(M, `${y}-01-01`, A), prev = sum(M, `${y - 1}-01-01`, yearsBack(A, 1));
+      return { value: cur.t, change: prev.n ? pct(cur.t, prev.t) : null, label: String(y), prevLabel: String(y - 1), hasPrev: prev.n > 0 };
+    })(),
   };
 }
 
@@ -242,4 +246,90 @@ export function planQuantic(reportDays, M, today) {
     else plan.same.push(row);
   }
   return plan;
+}
+
+/* ---------- Year over year ---------- */
+// Same calendar date k years back (Feb 29 → Feb 28 in a non-leap year).
+export function yearsBack(s, k) {
+  const [y, m, d] = s.split("-").map(Number), Y = y - k;
+  return `${Y}-${p2(m)}-${p2(Math.min(d, lastOfMonth(Y, m - 1)))}`;
+}
+const spanDays = (a, b) => Math.round((dt(b) - dt(a)) / 864e5) + 1;
+export const yearsWithData = (E) => [...new Set(E.map((x) => +x.d.slice(0, 4)))].sort((a, b) => b - a);
+
+// The windows the Year over year tab can compare. "weeks" periods shift by 52 weeks
+// so Mondays line up with Mondays; the others use the same calendar dates.
+export const YOY_PERIODS = [
+  ["ytd", "Year to date"], ["mtd", "Month to date"], ["d30", "Last 30 days"], ["d7", "Last 7 days"],
+  ...MO.map((m, i) => [`m${i + 1}`, m]),
+];
+export function yoyWindow(period, anchor) {
+  const y = +anchor.slice(0, 4);
+  if (period === "ytd") return { from: `${y}-01-01`, to: anchor, align: "date" };
+  if (period === "mtd") return { from: monthStart(anchor), to: anchor, align: "date" };
+  if (period === "d30") return { from: add(anchor, -29), to: anchor, align: "weeks" };
+  if (period === "d7") return { from: add(anchor, -6), to: anchor, align: "weeks" };
+  const m = +period.slice(1); // a whole month — this year's if it has started, else last year's
+  const Y = `${y}-${p2(m)}-01` <= anchor ? y : y - 1;
+  const last = `${Y}-${p2(m)}-${p2(lastOfMonth(Y, m - 1))}`;
+  return { from: `${Y}-${p2(m)}-01`, to: last < anchor ? last : anchor, align: "date" };
+}
+
+// The same window in every year back to the first logged day, newest first.
+// change = vs the year before. avgChange = average per logged day vs the year before
+// (fairer when some days weren't logged); the total's change only shows when both years are fully logged.
+// Years with nothing logged in the window are left out.
+export function yoyCompare(E, M, period, anchor) {
+  if (!E.length) return [];
+  const w = yoyWindow(period, anchor), first = E[0].d, rows = [];
+  for (let k = 0; ; k++) {
+    const from = w.align === "weeks" ? add(w.from, -364 * k) : yearsBack(w.from, k);
+    const to = w.align === "weeks" ? add(w.to, -364 * k) : yearsBack(w.to, k);
+    if (to < first) break;
+    const r = sum(M, from, to);
+    rows.push({ year: +from.slice(0, 4), from, to, days: spanDays(from, to), ...r, avg: r.n ? r.t / r.n : null });
+  }
+  for (let i = 0; i < rows.length; i++) {
+    const p = rows[i + 1];
+    // Totals only compare when both years have every day logged; otherwise a gap looks like a drop.
+    const full = (r) => r && r.n === r.days;
+    rows[i].change = full(p) && full(rows[i]) ? pct(rows[i].t, p.t) : null;
+    rows[i].avgChange = p && p.n && rows[i].n ? pct(rows[i].avg, p.avg) : null;
+  }
+  return rows.filter((r) => r.n);
+}
+
+// Whole-year totals, newest first, plus each year "by this date" (Jan 1 → today's month/day).
+export function yearTotals(E, M, anchor) {
+  return yearsWithData(E).map((y, i, ys) => {
+    const from = `${y}-01-01`, to = `${y}-12-31`, all = sum(M, from, to < anchor ? to : anchor);
+    const bdTo = yearsBack(anchor, +anchor.slice(0, 4) - y), byDate = { ...sum(M, from, bdTo), days: spanDays(from, bdTo) };
+    const firstLogged = E.find((x) => x.d.startsWith(String(y)))?.d;
+    return { year: y, ...all, avg: all.n ? all.t / all.n : null, byDate, firstLogged, partial: to > anchor || firstLogged > from, prev: ys[i + 1] ?? null };
+  });
+}
+
+// Monthly totals for each year: { [year]: [{ t, n, days, full, current, change } × 12] }.
+// days = days in that month up to `anchor`; full = every one of them logged; current = the month still going.
+// change = vs the same month the year before, only when both are fully logged
+// (the current month is compared with the same days of last year's month).
+export function monthGrid(E, M, anchor) {
+  const g = {};
+  for (const x of E) {
+    if (x.d > anchor) continue;
+    const y = +x.d.slice(0, 4), m = +x.d.slice(5, 7) - 1;
+    if (!g[y]) g[y] = MO.map((_, i) => {
+      const from = `${y}-${p2(i + 1)}-01`, end = `${y}-${p2(i + 1)}-${p2(lastOfMonth(y, i))}`;
+      return { t: 0, n: 0, from, to: end < anchor ? end : anchor, current: from <= anchor && end > anchor };
+    });
+    g[y][m].t += x.s; g[y][m].n++;
+  }
+  for (const y of Object.keys(g)) for (const c of g[y]) { c.days = c.from > anchor ? 0 : spanDays(c.from, c.to); c.full = c.days > 0 && c.n === c.days; }
+  for (const y of Object.keys(g).map(Number)) g[y].forEach((c, i) => {
+    c.change = null;
+    if (!c.full) return;
+    const pf = yearsBack(c.from, 1), pt = yearsBack(c.to, 1), prev = sum(M, pf, pt);
+    if (prev.n === spanDays(pf, pt)) c.change = pct(c.t, prev.t);
+  });
+  return g;
 }

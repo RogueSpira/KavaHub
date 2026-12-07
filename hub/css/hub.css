@@ -960,3 +960,18 @@ button.cl-row:active { transform: scale(.99); }
 .sl-qlist { margin: 8px 0 4px 18px; display: grid; gap: 4px; font-size: 14px; }
 .sl-qprev details { margin-top: 6px; } .sl-qprev summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
 .sl-ok { color: var(--sl-gr); font-weight: 600; }
+/* Sales — year over year */
+.sl-kpi.k5 { background: #dbe7ff; grid-column: 1 / -1; }
+@media (min-width: 760px) { .sl-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); } .sl-kpi.k5 { grid-column: auto; } }
+.sl-select { min-height: 38px; width: auto; padding: 0 10px; font-size: 15px; }
+.sl-yrows { display: grid; gap: 12px; }
+.sl-yrow { display: grid; gap: 3px; }
+.sl-ymeta { font-size: 13px; color: var(--sl-mute); padding-left: 4.6em; }
+.sl-foot { margin: 12px 0 0; }
+.sl-scroll { overflow-x: auto; margin-top: 12px; }
+.sl-table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+.sl-table th, .sl-table td { padding: 7px 8px; border-bottom: 1px solid var(--sl-line); text-align: right; white-space: nowrap; }
+.sl-table th:first-child { text-align: left; }
+.sl-table thead th { color: var(--sl-mute); font-weight: 600; }
+.sl-cellch { display: block; font-size: 12px; }
+@media (max-width: 420px) { .sl-ymeta { padding-left: 0; } }

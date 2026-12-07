@@ -500,15 +500,15 @@ export async function deleteMenu(mid) {
   menusStore.splice(i, 1); changed();
 }
 
-/* ---------- Sales (demo: about 20 weeks of made-up days, with trivia Wednesdays and karaoke every other Friday) ---------- */
+/* ---------- Sales (demo: about 2½ years of made-up days, so Year over year has something to show, with trivia Wednesdays and karaoke every other Friday) ---------- */
 const sales = (() => {
   let a = 7;
   const r = () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const base = [950, 620, 560, 680, 760, 1250, 1520], out = new Map(), p2 = (n) => String(n).padStart(2, "0");
-  for (let i = 140; i >= 1; i--) {
+  for (let i = 900; i >= 1; i--) {
     const d = new Date(); d.setDate(d.getDate() - i);
     const key = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, w = d.getDay();
-    let s = base[w] * (1 + ((140 - i) / 140) * 0.12) * (0.88 + r() * 0.24), e = "";
+    let s = base[w] * (1 + ((900 - i) / 900) * 0.3) * (0.88 + r() * 0.24), e = "";
     if (w === 3) { e = "Trivia Night"; s *= 1.4 + r() * 0.2; }
     if (w === 5 && Math.floor(i / 7) % 2 === 0) { e = "Karaoke Night"; s *= 1.25 + r() * 0.15; }
     out.set(key, { s: Math.round(s * 100) / 100, t: Math.round(s / (13 + r() * 3)), e, n: "", updatedBy: "Rogue", updatedAt: now() });

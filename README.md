@@ -194,6 +194,11 @@ nights group together.
 
 - Use: log and correct days, see everything. Manage: also delete days and paste in past days
   (History → Paste in past days: `date, sales, transactions, event, note` per line).
+- Year over year tab: pick Year to date, Month to date, Last 30 days, Last 7 days or a whole month and see that
+  same window in every year back to the first logged day (week windows shift 52 weeks so weekdays line up).
+  Also year totals (full year and "by this date") and a month-by-month chart + table across years. Totals are
+  only compared when both years have every day logged; the per-day average is always compared.
+  A "<year> to date" tile on Log a day compares with the same days last year.
 - Quantic import (Log a day → Import from Quantic, or paste into History): export Reports → Sale By Date as CSV
   and choose the file. Each day's NET SALE rows (card + cash) are added together; the Total row is ignored;
   today's (still in progress) day is skipped; logged transactions, events and notes are kept. Shows a preview

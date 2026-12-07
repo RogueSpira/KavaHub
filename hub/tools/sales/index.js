@@ -2,6 +2,7 @@
 //   #/tool/sales                 Log a day (+ headline numbers and the last week)
 //   #/tool/sales/log/<date>      Log, opened on that day to edit it
 //   #/tool/sales/trends          Daily chart, week over week, month over month
+//   #/tool/sales/years           Year over year: any period vs the same period every past year
 //   #/tool/sales/slow            Weekday averages and unusually slow days
 //   #/tool/sales/events          Each recurring event: lift and event-over-event change
 //   #/tool/sales/history         Every logged day; paste in past days (Manage); copy as CSV
@@ -19,7 +20,7 @@ export function mount(el, ctx) {
   const manage = ctx.level >= 2;
   const view = ctx.sub[0] || "log";
   let E = [], M = new Map(), loaded = false, failed = false;
-  let range = 30, histN = 30;
+  let range = 30, histN = 30, period = "ytd";
   const cleanups = [];
 
   const root = h("div", { class: "sales" });
@@ -27,12 +28,12 @@ export function mount(el, ctx) {
   const pane = h("section", { class: "sl-pane" });
   add(el, add(root, nav, pane));
 
-  const tabs = [["log", "Log a day"], ["trends", "Trends"], ["slow", "Slow days"], ["events", "Events"], ["history", "History"]];
+  const tabs = [["log", "Log a day"], ["trends", "Trends"], ["years", "Year over year"], ["slow", "Slow days"], ["events", "Events"], ["history", "History"]];
   for (const [id, label] of tabs) add(nav, h("button", { type: "button", role: "tab", "aria-selected": String(view === id), class: `tab${view === id ? " on" : ""}`,
     onclick: () => ctx.navigate(id === "log" ? ctx.base : `${ctx.base}/${id}`) }, label));
 
   const anchor = () => (E.length ? E[E.length - 1].d : C.businessDay());
-  const views = { log: logView, trends: trendsView, slow: slowView, events: eventsView, history: historyView };
+  const views = { log: logView, trends: trendsView, years: yearsView, slow: slowView, events: eventsView, history: historyView };
   const paint = (views[view] || logView)();
 
   const stop = ctx.api.watchSales((days, err) => {
@@ -180,7 +181,8 @@ export function mount(el, ctx) {
       tile("k1", "Last 7 days", C.usd(k.week.value), k.week.change, "vs prior 7"),
       tile("k2", `${k.month.label} to date`, C.usd(k.month.value), k.month.change, `vs same days in ${k.month.prevLabel}`),
       tile("k3", "Avg per day (30d)", k.perDay.value == null ? "—" : C.usd(k.perDay.value), k.perDay.change, "vs prior 30"),
-      tile("k4", "Avg ticket (30d)", k.ticket.value == null ? "—" : C.usd2(k.ticket.value), k.ticket.change, "vs prior 30"));
+      tile("k4", "Avg ticket (30d)", k.ticket.value == null ? "—" : C.usd2(k.ticket.value), k.ticket.change, "vs prior 30"),
+      tile("k5", `${k.ytd.label} to date`, C.usd(k.ytd.value), k.ytd.change, k.ytd.hasPrev ? `vs same days in ${k.ytd.prevLabel}` : `no ${k.ytd.prevLabel} days logged yet`));
   }
 
   function dayItem(x, onEdit, extra) {
@@ -255,6 +257,93 @@ export function mount(el, ctx) {
       if (!cleanups.ro) { const ro = new ResizeObserver(() => draw()); cleanups.ro = ro; cleanups.push(() => ro.disconnect()); }
       cleanups.ro.disconnect(); cleanups.ro.observe(svg);
       draw();
+    };
+  }
+
+  /* ---------- Year over year ---------- */
+  function yearsView() {
+    const box = h("div");
+    add(clear(pane), box);
+    const COLORS = ["#2563eb", "#ff7a1a", "#158a4f", "#8a94a8", "#c99700", "#d23b2f"];
+    let svg = null, ro = null;
+    const rng = (a, b) => (a === b ? C.shortLabel(a) : `${C.shortLabel(a)} – ${C.shortLabel(b)}`);
+
+    function drawMonths(grid, years) {
+      if (!svg) return;
+      const W = svg.clientWidth, H = svg.clientHeight;
+      if (!W) return;
+      const nar = W < 520, L = nar ? 40 : 52, R = 10, T = 12, B = 24;
+      const raw = Math.max(1, ...years.flatMap((y) => grid[y].map((m) => m.t))), st = 10 ** Math.floor(Math.log10(raw / 4));
+      const step = [1, 2, 2.5, 5, 10].map((k) => k * st).find((k) => raw / k <= 4.5), max = Math.ceil(raw / step) * step;
+      const x = (i) => L + (i / 11) * (W - L - R), y = (v) => T + (1 - v / max) * (H - T - B);
+      let g = "";
+      for (let v = 0; v <= max + 1e-9; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="sl-grid-l"/><text class="sl-ax" x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v >= 1000 ? "$" + +(v / 1000).toFixed(1) + "k" : "$" + v}</text>`;
+      C.MO.forEach((m, i) => { if (!nar || i % 2 === 0) g += `<text class="sl-ax" x="${x(i)}" y="${H - 6}" text-anchor="middle">${m}</text>`; });
+      const lines = years.slice().reverse().map((yr) => {
+        const c = COLORS[years.indexOf(yr)], pts = grid[yr];
+        let d = "", pen = false, dots = "";
+        pts.forEach((m, i) => { if (!m.full || m.current) { pen = false; return; } d += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(m.t).toFixed(1)}`; pen = true; dots += `<circle cx="${x(i)}" cy="${y(m.t)}" r="3" fill="${c}"/>`; });
+        return `<path d="${d}" fill="none" stroke="${c}" stroke-width="${yr === years[0] ? 3 : 2}" stroke-linejoin="round"/>${dots}`;
+      }).join("");
+      svg.innerHTML = g + lines;
+    }
+
+    return () => {
+      if (notReady(box)) return;
+      if (!E.length) { empty(box, "Nothing logged yet."); return; }
+      const A = anchor(), ys = C.yearsWithData(E);
+      const rows = C.yoyCompare(E, M, period, A), w = C.yoyWindow(period, A);
+      const pickPeriod = (v) => { period = v; paint(); };
+      const btns = h("div", { class: "sl-range" }, C.YOY_PERIODS.slice(0, 4).map(([v, l]) =>
+        h("button", { type: "button", class: `btn small${period === v ? " on" : ""}`, "aria-pressed": String(period === v), onclick: () => pickPeriod(v) }, l)));
+      const sel = h("select", { class: "input sl-select", "aria-label": "Compare a whole month", onchange: (e) => pickPeriod(e.target.value) },
+        h("option", { value: "", selected: !period.startsWith("m") }, "A whole month…"),
+        C.YOY_PERIODS.slice(4).map(([v, l]) => h("option", { value: v, selected: period === v }, l)));
+      add(btns, sel);
+      const max = Math.max(...rows.map((r) => r.t), 0);
+      const periodName = (C.YOY_PERIODS.find(([v]) => v === period) || [, ""])[1];
+      const cmp = card(`${periodName} across years`,
+        w.align === "weeks" ? "Lined up by week (52 weeks back) so each weekday compares with the same weekday. Change is vs the year before."
+          : "Same calendar dates every year. Change is vs the year before.",
+        btns,
+        rows.length > 1 ? null : h("p", { class: "sl-callout" }, `Only ${ys[ys.length - 1]} has days logged for this period so far. Import older Quantic reports (any date range) and earlier years show up here.`),
+        h("div", { class: "sl-yrows" }, rows.map((r) => h("div", { class: "sl-yrow" },
+          bar(String(r.year), r.t, max, change(r.change)),
+          h("div", { class: "sl-ymeta" }, `${rng(r.from, r.to)} · ${r.n} of ${r.days} days logged`, r.avg != null ? ` · ${C.usd(r.avg)}/day ` : "", r.avgChange != null ? change(r.avgChange) : null)))),
+        rows.some((r) => r.n < r.days) ? h("p", { class: "sl-sub sl-foot" }, "When a year is missing days, its total isn't compared (a gap would look like a drop). The per-day average still is.") : null);
+
+      const yt = C.yearTotals(E, M, A), ymax = Math.max(...yt.map((r) => r.t));
+      const byDateLabel = C.shortLabel(A);
+      const totals = card("Year totals", `Each full year, and how far along it was by ${byDateLabel}.`,
+        h("div", { class: "sl-yrows" }, yt.map((r) => {
+          const p = yt.find((x) => x.year === r.prev);
+          return h("div", { class: "sl-yrow" },
+            bar(String(r.year), r.t, ymax, p && !r.partial && !p.partial ? change(C.pct(r.t, p.t)) : "", r.partial ? "part" : ""),
+            h("div", { class: "sl-ymeta" }, `${r.n} days logged${r.firstLogged > `${r.year}-01-01` ? ` from ${C.shortLabel(r.firstLogged)}` : ""}`,
+              r.avg != null ? ` · ${C.usd(r.avg)}/day` : "", ` · by ${byDateLabel}: ${C.usd(r.byDate.t)} `, p && p.byDate.n === p.byDate.days && r.byDate.n === r.byDate.days ? change(C.pct(r.byDate.t, p.byDate.t)) : null));
+        })),
+        yt.some((r) => r.partial) ? h("p", { class: "sl-sub sl-foot" }, "Striped = year not complete (still going, or logging started partway through). Full-year change only shows between complete years.") : null);
+
+      const grid = C.monthGrid(E, M, A), gy = ys.slice(0, 6);
+      svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      const head = h("tr", {}, h("th", {}, "Month"), gy.map((y) => h("th", {}, String(y))));
+      const body = C.MO.map((m, i) => h("tr", {}, h("th", {}, m), gy.map((y, j) => {
+        const c = grid[y][i];
+        if (!c.n) return h("td", {}, "—");
+        return h("td", {}, C.usd(c.t), c.change != null ? h("span", { class: "sl-cellch" }, change(c.change), c.current ? h("span", { class: "sl-flat" }, " so far") : null)
+          : !c.full ? h("span", { class: "sl-cellch sl-flat" }, c.current && c.n === c.days ? "so far" : `${c.n} of ${c.days} days`) : null);
+      })));
+      const months = card("Month by month", `Monthly totals for each year${ys.length > 6 ? " (the 6 most recent)" : ""}. The chart leaves out the month still going and any month with days missing. Change in the table is vs the same month the year before; this month is compared with the same days last year.`,
+        h("div", { class: "sl-key" }, gy.map((y, i) => h("span", {}, h("i", { style: { background: COLORS[i] } }), String(y)))),
+        h("div", { class: "sl-fig" }, svg),
+        h("div", { class: "sl-scroll" }, h("table", { class: "sl-table" }, h("thead", {}, head), h("tbody", {}, body))));
+
+      add(clear(box), cmp, totals, months);
+      if (ro) ro.disconnect();
+      ro = new ResizeObserver(() => drawMonths(grid, gy));
+      ro.observe(svg);
+      if (!cleanups.yo) { cleanups.yo = true; cleanups.push(() => ro && ro.disconnect()); }
+      drawMonths(grid, gy);
     };
   }
 
