@@ -182,6 +182,25 @@ Everything it shows is set in the hub under **TV Screens**:
 `/board/?demo` shows sample content. On a TV remote: → next slide, ← back, OK pauses.
 The board reloads itself at 5:10 AM each day to pick up updates.
 
+## Sales
+
+Log each day's net sales (plus transactions, an event name and a note if you want), then see
+the trends: last 7 days vs the 7 before, month to date vs the same days last month, average per
+day and average ticket, a daily chart with a 7-day average, week over week, month over month,
+weekday averages with unusually slow days, and each recurring event's lift and event-over-event
+change. Before 5 AM the date defaults to the night before. Logging a date that's already there
+updates it. Type an event the same way each time (the box suggests names already used) so its
+nights group together.
+
+- Use: log and correct days, see everything. Manage: also delete days and paste in past days
+  (History → Paste in past days: `date, sales, transactions, event, note` per line).
+- Quantic import (Log a day → Import from Quantic, or paste into History): export Reports → Sale By Date as CSV
+  and choose the file. Each day's NET SALE rows (card + cash) are added together; the Total row is ignored;
+  today's (still in progress) day is skipped; logged transactions, events and notes are kept. Shows a preview
+  (new / changed / unchanged days) before saving.
+- Data: `locations/{loc}/tools-data/sales/days/{YYYY-MM-DD}`. Math: `hub/tools/sales/calc.js`.
+- Starts hidden for every role except Owner — give access in Admin → Roles & Access.
+
 ## Tests
 `npm install && npm test` runs the server logic (setup, PIN sign-in, adding and changing
 people, role ranks, last-Owner protection, PIN uniqueness, Show PIN) against an in-memory

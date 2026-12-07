@@ -349,6 +349,27 @@ export const deleteInvEntry = (kind, id) => F.deleteDoc(F.doc(col(`${INV}/${kind
 export const saveInvSettings = (session, s) =>
   F.setDoc(docRef(`${INV}/settings/main`), { ...s, updatedAt: F.serverTimestamp(), updatedBy: session.me.name }, { merge: true });
 
+/* ---------- Sales (locations/{loc}/tools-data/sales/days/{YYYY-MM-DD}) ---------- */
+// One doc per business day: { s: net sales, t: transactions or null, e: event name, n: note, updatedAt, updatedBy }
+const SALES = "tools-data/sales/days";
+export function watchSales(cb) {
+  return F.onSnapshot(col(SALES), (q) => cb(q.docs.map((d) => {
+    const x = d.data(EST);
+    return { d: d.id, s: x.s, t: x.t ?? null, e: x.e || "", n: x.n || "", updatedBy: x.updatedBy || "", updatedAt: tsToDate(x.updatedAt) };
+  })), (e) => { console.warn("[hub] sales", e); cb(null, e); });
+}
+// Saves (or overwrites) one or more days. Big pastes go in batches.
+export async function saveSalesDays(session, days) {
+  for (let i = 0; i < days.length; i += 200) {
+    const b = F.writeBatch(db);
+    for (const x of days.slice(i, i + 200)) {
+      b.set(F.doc(col(SALES), x.d), { s: x.s, t: x.t ?? null, e: x.e || "", n: x.n || "", updatedAt: F.serverTimestamp(), updatedBy: session.me.name });
+    }
+    await b.commit();
+  }
+}
+export const deleteSalesDay = (d) => F.deleteDoc(F.doc(col(SALES), d));
+
 /* ---------- Menu Maker ---------- */
 const menuCol = () => col("tools-data/menus/items");
 export function watchMenus(cb) {

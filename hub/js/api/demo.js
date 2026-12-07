@@ -499,3 +499,28 @@ export async function deleteMenu(mid) {
   if (!(menuLevel() >= 2 || menusStore[i].createdUid === currentUid)) throw new Error("Missing or insufficient permissions.");
   menusStore.splice(i, 1); changed();
 }
+
+/* ---------- Sales (demo: about 20 weeks of made-up days, with trivia Wednesdays and karaoke every other Friday) ---------- */
+const sales = (() => {
+  let a = 7;
+  const r = () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const base = [950, 620, 560, 680, 760, 1250, 1520], out = new Map(), p2 = (n) => String(n).padStart(2, "0");
+  for (let i = 140; i >= 1; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    const key = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`, w = d.getDay();
+    let s = base[w] * (1 + ((140 - i) / 140) * 0.12) * (0.88 + r() * 0.24), e = "";
+    if (w === 3) { e = "Trivia Night"; s *= 1.4 + r() * 0.2; }
+    if (w === 5 && Math.floor(i / 7) % 2 === 0) { e = "Karaoke Night"; s *= 1.25 + r() * 0.15; }
+    out.set(key, { s: Math.round(s * 100) / 100, t: Math.round(s / (13 + r() * 3)), e, n: "", updatedBy: "Rogue", updatedAt: now() });
+  }
+  return out;
+})();
+const salesLevel = () => { const u = me(); return !u ? 0 : u.roleId === "owner" ? 2 : (u.overrides.sales ?? store.roles[u.roleId]?.perms.sales ?? 0); };
+const needSales = (lvl) => { if (salesLevel() < lvl) throw new Error("Missing or insufficient permissions."); };
+export function watchSales(cb) { return watch(() => cb([...sales].map(([d, x]) => ({ d, ...structuredClone(x) })))); }
+export async function saveSalesDays(session, days) {
+  await wait(150); needSales(1);
+  for (const x of days) sales.set(x.d, { s: x.s, t: x.t ?? null, e: x.e || "", n: x.n || "", updatedBy: session.me.name, updatedAt: now() });
+  changed();
+}
+export async function deleteSalesDay(d) { await wait(80); needSales(2); sales.delete(d); changed(); }

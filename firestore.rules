@@ -281,6 +281,21 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == me(loc).name;
       }
 
+      // Sales: one doc per business day, id = YYYY-MM-DD. Use logs and corrects days;
+      // Manage can also delete them.
+      match /tools-data/sales/days/{day} {
+        allow read: if can(loc, 'sales', 1);
+        allow create, update: if can(loc, 'sales', 1)
+          && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && request.resource.data.keys().hasOnly(['s', 't', 'e', 'n', 'updatedAt', 'updatedBy'])
+          && request.resource.data.s is number && request.resource.data.s >= 0 && request.resource.data.s <= 1000000
+          && (request.resource.data.t == null || (request.resource.data.t is int && request.resource.data.t > 0 && request.resource.data.t <= 100000))
+          && request.resource.data.e is string && request.resource.data.e.size() <= 60
+          && request.resource.data.n is string && request.resource.data.n.size() <= 200
+          && request.resource.data.updatedAt == request.time && request.resource.data.updatedBy == me(loc).name;
+        allow delete: if can(loc, 'sales', 2);
+      }
+
       // Menu Maker: anyone with Use makes, edits and prints menus; they can delete their own.
       // Manage can delete any menu.
       match /tools-data/menus/items/{id} {
